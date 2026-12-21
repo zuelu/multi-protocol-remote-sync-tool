@@ -74,8 +74,9 @@ defaults:
   # 规则优先级：
   # - 同步判断：分组忽略规则 > 分组同步规则(include_patterns) > 全局忽略规则(defaults.exclude)
   # - 禁止删除判断：分组禁止删除规则 > 全局禁止删除规则(defaults.protect_remote_delete_patterns)
+  #   （注：local_hardlink 仅遵守分组级禁止删除规则，不继承全局删除保护，以免阻断排除/删源清理镜像硬链接）
 
-# ---------- 同步组（支持多协议：ftp / sftp / rsync）----------
+# ---------- 同步组（支持多协议：ftp / sftp / rsync / github / local_hardlink）----------
 groups:
 
   # —— FTP 示例（默认协议；填上真实信息即可生效）——
@@ -142,6 +143,61 @@ groups:
       - local_root: ""
         remote_root: ""
 
+
+  # —— GitHub 示例（无需安装 Git；令牌不要提交到仓库）——
+  - name: "project-github"
+    enabled: false
+    protocol: "github"
+    sync_mode: "upload_only"     # upload_only | download_only | bidirectional
+    conflict_policy: "skip"     # 双向冲突：skip | prefer_local | prefer_remote
+    sync_delete: true           # 仅传播已成功同步过的文件删除，遵守删除保护
+    debounce_ms: 5000
+    connection:
+      owner: ""                 # GitHub 用户名或组织名
+      repo: ""                  # 仓库名称，不填网址
+      branch: "main"
+      token: ""                 # 细粒度 PAT：目标仓库 Contents 读写
+      timeout: 30
+      poll_interval: 60          # 秒，至少 10；本地事件不等该轮询
+      commit_message: "自动同步"
+    directory_pairs:
+      - local_root: ""
+        remote_root: "/"        # 仓库根目录；可填 /subdir
+    exclude:
+      - ".env"
+      - ".env.*"
+      - "**/.env"
+      - "**/.env.*"
+
+  # —— 本地硬链接镜像示例（同卷 NTFS 零空间占用，配合官方阿里云盘客户端 aDrive）——
+  - name: "aliyun-mirror"
+    enabled: false
+    protocol: "local_hardlink"
+    sync_mode: "upload_only"            # 仅支持单向：源目录 -> 镜像目录
+    conflict_policy: "newer_or_size_diff"
+    connection: {}
+    periodic_reconcile_enabled: true    # 组级周期兜底对账开关（默认开启）
+    periodic_reconcile_minutes: 15      # 周期兜底间隔（分钟，默认 15）
+    cleanup_excluded: true              # 新增排除或收紧大小限制后自动清理镜像旧硬链接
+    min_file_size_bytes: 0              # 单文件最小字节数（0=不限）
+    max_file_size_bytes: 0              # 单文件最大字节数（0=不限）
+    directory_pairs:
+      - local_root: "F:\\"
+        remote_root: "F:\\_AliyunSyncMirror"
+    include_patterns: []
+    exclude:
+      - "$RECYCLE.BIN/**"
+      - "System Volume Information/**"
+      - "WindowsApps/**"
+      - "Config.Msi/**"
+      - "Recovery/**"
+      - "MSOCache/**"
+      - "Program Files/aDrive/**"
+      - "Program Files (x86)/aDrive/**"
+      - "pagefile.sys"
+      - "hiberfil.sys"
+      - "swapfile.sys"
+      - "DumpStack.log.tmp"
 
 # ---------- 控制台显示（全局，所有组共用一个窗口）----------
 console:
